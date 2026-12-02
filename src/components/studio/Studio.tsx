@@ -17,7 +17,9 @@ import { MaterialToggle } from "@/components/workspace/MaterialToggle";
 import { RESUME_PATH } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
-import { FRAMES, ROWS, type FrameDef } from "./frames";
+import type { ShowcaseEntry } from "@/lib/showcase/schema";
+
+import { buildRows, type FrameDef } from "./frames";
 
 // Canvas spacing, in world px.
 const COL_GAP = 140;
@@ -31,6 +33,7 @@ const MAX_Z = 2;
 const READABLE_Z = 0.75;
 
 const DESKTOP = "(min-width: 1024px)";
+const NO_FEED: ShowcaseEntry[] = [];
 
 type Cam = { x: number; y: number; z: number };
 type Box = { x: number; y: number; w: number; h: number };
@@ -92,7 +95,11 @@ const toolBtn =
  * Positions reach the DOM as CSS variables consumed by lg: utilities, so the
  * server render and the phone layout need no JavaScript to look right.
  */
-export function Studio() {
+export function Studio({ feed = NO_FEED }: { feed?: ShowcaseEntry[] }) {
+  // Built once per feed so every frame's content element keeps its identity.
+  const ROWS = useMemo(() => buildRows(feed), [feed]);
+  const FRAMES = useMemo(() => ROWS.flatMap((r) => r.frames), [ROWS]);
+
   const [isDesktop, setIsDesktop] = useState(false);
   const [sel, setSel] = useState(FRAMES[0].id);
   const [cam, setCam] = useState<Cam>({ x: 0, y: 0, z: 1 });
@@ -199,7 +206,7 @@ export function Studio() {
       labels,
       bounds: { x: 0, y: -ROW_LABEL_OFFSET, w: maxW, h: y - ROW_GAP + ROW_LABEL_OFFSET },
     };
-  }, [sizes]);
+  }, [sizes, ROWS]);
 
   /* ---------------------------------------------------------------- */
   /* Camera                                                            */
@@ -292,7 +299,7 @@ export function Studio() {
       const i = FRAMES.findIndex((f) => f.id === sel);
       focus(FRAMES[(i + d + FRAMES.length) % FRAMES.length].id);
     },
-    [sel, focus],
+    [sel, focus, FRAMES],
   );
 
   /* ---------------------------------------------------------------- */
@@ -396,7 +403,7 @@ export function Studio() {
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [isDesktop]);
+  }, [isDesktop, FRAMES]);
 
   useEffect(() => {
     if (isDesktop) return;

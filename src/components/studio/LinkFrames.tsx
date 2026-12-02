@@ -4,6 +4,7 @@ import { Button } from "@/components/Button";
 import { SocialLink } from "@/components/SocialLink";
 import { TagGroup } from "@/components/Tag";
 import { EMAIL, RESUME_PATH } from "@/lib/site";
+import type { ShowcaseEntry } from "@/lib/showcase/schema";
 
 // Frames with no live demo: a title, one verified line and a way out.
 // Copy here is quoted from each project's own public page; don't add claims.
@@ -83,6 +84,26 @@ export function BkdFrame() {
         className={link}
       >
         Open bkd ↗
+      </a>
+    </div>
+  );
+}
+
+/**
+ * A project that arrived through the showcase feed and has no bespoke frame
+ * here. Every word comes from that repo's showcase.json.
+ */
+export function ShowcaseFrame({ entry }: { entry: ShowcaseEntry }) {
+  return (
+    <div className="flex flex-col gap-5">
+      <span className={kicker}>
+        {entry.kind} · {new URL(entry.url).host}
+      </span>
+      <h3 className={`${title} break-words`}>{entry.title}</h3>
+      <p className={body}>{entry.line}</p>
+      {entry.tags.length > 0 && <TagGroup tags={entry.tags} />}
+      <a href={entry.url} target="_blank" rel="noreferrer" className={link}>
+        {entry.cta} ↗
       </a>
     </div>
   );

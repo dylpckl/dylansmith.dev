@@ -9,7 +9,14 @@ import { FighterCard } from "@/components/landing/projects/FighterCard";
 import { CrosscheckCard } from "@/components/landing/projects/CrosscheckCard";
 import { EMAIL } from "@/lib/site";
 
-import { BkdFrame, ContactFrame, StackUpFrame } from "./LinkFrames";
+import type { ShowcaseEntry } from "@/lib/showcase/schema";
+
+import {
+  BkdFrame,
+  ContactFrame,
+  ShowcaseFrame,
+  StackUpFrame,
+} from "./LinkFrames";
 
 export type FrameLink = { label: string; href: string };
 
@@ -37,7 +44,10 @@ export type FrameDef = {
 
 export type FrameRow = { id: string; label: string; frames: FrameDef[] };
 
-export const ROWS: FrameRow[] = [
+const PROJECTS_ROW = "row-projects";
+
+/** The rows as authored here, before the showcase feed is merged in. */
+const BASE_ROWS: FrameRow[] = [
   {
     id: "row-intro",
     label: "Intro",
@@ -75,7 +85,7 @@ export const ROWS: FrameRow[] = [
     ],
   },
   {
-    id: "row-projects",
+    id: PROJECTS_ROW,
     label: "After hours",
     frames: [
       {
@@ -167,4 +177,51 @@ export const ROWS: FrameRow[] = [
   },
 ];
 
-export const FRAMES: FrameDef[] = ROWS.flatMap((r) => r.frames);
+/**
+ * Merge the showcase feed into the "After hours" row.
+ *
+ * - The feed sets the order: newest push first.
+ * - A feed entry whose id matches a frame authored above keeps that frame
+ *   (the live demos and their copy stay hand-made); the feed only moves it.
+ * - A feed entry with no local frame becomes a generic ShowcaseFrame.
+ * - Local frames the feed doesn't mention follow, in the order written here,
+ *   so an empty or failed feed renders exactly the authored row.
+ *
+ * Call it once per feed (useMemo): the elements it creates must keep their
+ * identity across renders, same as the module-scope ones above.
+ */
+export function buildRows(feed: ShowcaseEntry[]): FrameRow[] {
+  if (feed.length === 0) return BASE_ROWS;
+  const taken = new Set(
+    BASE_ROWS.filter((r) => r.id !== PROJECTS_ROW).flatMap((r) =>
+      r.frames.map((f) => f.id),
+    ),
+  );
+  return BASE_ROWS.map((row) => {
+    if (row.id !== PROJECTS_ROW) return row;
+    const local = new Map(row.frames.map((f) => [f.id, f]));
+    const fromFeed: FrameDef[] = [];
+    for (const entry of feed) {
+      // An id that collides with a non-project frame (intro, contact…) is dropped.
+      if (taken.has(entry.id)) continue;
+      taken.add(entry.id);
+      const authored = local.get(entry.id);
+      if (authored) {
+        local.delete(entry.id);
+        fromFeed.push(authored);
+        continue;
+      }
+      fromFeed.push({
+        id: entry.id,
+        label: entry.title,
+        kind: entry.kind,
+        source: new URL(entry.url).host,
+        blurb: entry.line,
+        w: 620,
+        links: [{ label: entry.cta, href: entry.url }],
+        content: <ShowcaseFrame entry={entry} />,
+      });
+    }
+    return { ...row, frames: [...fromFeed, ...Array.from(local.values())] };
+  });
+}
