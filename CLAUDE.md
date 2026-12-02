@@ -22,7 +22,8 @@ npm run build      # NOT while `npm run dev` is running — both write .next and
 ```
 src/
   app/
-    page.tsx                  # server: loads posts, renders <Landing>
+    page.tsx                  # renders <Studio> (the canvas landing page)
+    classic/page.tsx          # the previous scrolling <Landing>, noindex; delete once the canvas ships
     layout.tsx                # fonts, ThemeProvider (materials), mountain photo (Slate only)
     sitemap.ts                # XML sitemap (root + /blog + each post)
     blog/
@@ -31,7 +32,11 @@ src/
         page.tsx              # /blog/[slug] — single post
         opengraph-image.tsx   # auto-generated OG image (Next ImageResponse)
   components/
-    landing/                  # one file per landing frame
+    studio/                   # the landing page as a design file — see "Studio (canvas landing)" below
+      Studio.tsx              #   client shell: toolbar, layers, canvas + camera, properties, phone layer strip
+      frames.tsx              #   ROWS / FRAMES registry: id, label, width, links, content element
+      LinkFrames.tsx          #   frames with no live demo (Stack Up, bkd, Contact)
+    landing/                  # frame content (and the classic composer)
       Landing.tsx             # client composer: refs + IntersectionObserver, Header + Workspace + six Frames + Footer
       Hero.tsx                # Intro frame content
       Principles.tsx          # quote + three principle cards (proof link each) + tools/skills
@@ -72,7 +77,30 @@ public/
   logos/<simple-icons-name>.svg                    # CC0 brand SVGs
 ```
 
-Section flow on the landing page: **Intro → Principles → Outcomes → Work → Projects**, each a `Frame`, then the footer (Writing is hidden for now). Principles are three short cards with an "in practice" proof link each. Outcomes is the SmartAdvocate legacy-modernization story (token-layer diagram + before/after slider with token pins); Work is the two MDS case-study tiles; Projects is the side-project cards. (Folding Outcomes into Principles was tried and rejected as too crowded.)
+## Studio (canvas landing)
+
+`/` is a design file: frames in rows (**Intro**: Intro, Principles, Contact · **After hours**: Stack Up, rarebrew.gg, prompt fighter, crosscheck, bkd · **Day job**: SmartAdvocate, MDS). One DOM serves both layouts.
+
+- **lg and up:** a pannable, zoomable canvas. `Studio.tsx` measures frame heights, lays rows out left to right, and moves a camera (`scale() translate()` on the world). Clicking a frame or its layer flies to it and writes `#id`; drag or wheel pans; ctrl/⌘ + wheel zooms at the cursor.
+- **Below lg:** the same frames in one column with native scroll, a sticky top bar and a layer strip pinned to the bottom (scroll-spy picks the active chip).
+- **Positions are CSS variables** (`--x`, `--y`, `--w`, `--cam`) consumed by `lg:` utilities, so the server render and the phone layout need no JS. Don't move them into inline `left`/`top`.
+- **Only the selected frame is live.** The others are `inert` under a "Go to …" button, so dragging the canvas never fights with a demo. A pointerdown inside the selected frame never pans; wheel inside it goes to its own scroll containers (the phone screens) first.
+- **Frame content is created once at module scope** in `frames.tsx`. Camera state changes re-render the shell only, which is what keeps the demos' autoplay and cursor effects from restarting. Don't build content elements inside `Studio`'s render.
+- **Adding a frame:** add an entry to `BASE_ROWS` (width in px; `bare: true` if the content brings its own surface, like the side-project cards). Layers, the phone strip, hash links and the layout all derive from it.
+- Frame widths are fixed px on the canvas, and content still uses viewport breakpoints, so a frame must be wide enough for its `lg:` layout (the side-project cards need ~1180).
+
+### Showcase feed (`src/lib/showcase/`)
+
+The "After hours" row is ordered and extended by a feed: any repo of mine with a `showcase.json` at its root (contract and validator in `schema.ts`: `title`, `line`, `url` required; `kind`, `cta`, `tags`, `id`, `hidden` optional).
+
+- `feed.ts` (server only) lists my repos through the GitHub API, newest push first, and reads each one's `showcase.json`. `app/page.tsx` passes the result to `<Studio feed>`; `buildRows(feed)` in `frames.tsx` merges it.
+- **Merge rules:** the feed sets the order. An entry whose `id` matches an authored frame (`rarebrew`, `prompt-fighter`, `crosscheck`, `stack-up`, `bkd`) keeps that frame and its hand-written copy; the feed only moves it. An entry with no authored frame renders as a generic `ShowcaseFrame`. Authored frames the feed doesn't mention follow in written order, so an empty or failed feed renders the authored row unchanged.
+- `id` defaults to the repo name, so a repo named differently from its frame needs it set (`rare-brew` → `"id": "rarebrew"`).
+- **Only `showcase.json` fields are rendered.** Push dates are used for ordering on the server and never sent to the page; don't add dates, SHAs or branch names to the entry type.
+- **Env:** `GITHUB_TOKEN` (optional; needed for private repos and to avoid the shared unauthenticated rate limit) and `SHOWCASE_REVALIDATE_SECRET` (optional; enables `POST /api/revalidate-showcase` with `Authorization: Bearer <secret>`). Otherwise the feed revalidates daily.
+- To give a feed project a live demo, add an authored frame with the same `id` to `BASE_ROWS`.
+
+Section flow on the classic landing page (`/classic`): **Intro → Principles → Outcomes → Work → Projects**, each a `Frame`, then the footer (Writing is hidden for now). Principles are three short cards with an "in practice" proof link each. Outcomes is the SmartAdvocate legacy-modernization story (token-layer diagram + before/after slider with token pins); Work is the two MDS case-study tiles; Projects is the side-project cards. (Folding Outcomes into Principles was tried and rejected as too crowded.)
 
 - **Outcomes copy uses verified facts only** (every screen, one CSS token system, WCAG AA contrast, no regressions, no rewrite, 100+ pages of docs; migrations 3 months → 2 weeks). It's a skin over ASP.NET/DevExpress, not a design system other teams adopted — don't claim adoption, "2 design systems", or "60%".
 
